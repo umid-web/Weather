@@ -1,285 +1,241 @@
-import React, { useEffect, useState } from "react";
-import { useParams, useNavigate } from "react-router-dom";
-import { Line } from "react-chartjs-2";
+import { useCallback, useEffect, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { Line } from 'react-chartjs-2';
 import {
+  CategoryScale,
   Chart as ChartJS,
-  CategoryScale,
-  LinearScale,
-  PointElement,
-  LineElement,
-  Title,
-  Tooltip,
   Legend,
-} from "chart.js";
-import "./Service.scss";
-
-ChartJS.register(
-  CategoryScale,
   LinearScale,
-  PointElement,
   LineElement,
+  PointElement,
   Title,
   Tooltip,
-  Legend
-);
+} from 'chart.js';
+import './Service.scss';
+
+ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Title, Tooltip, Legend);
+
+const API_KEY = import.meta.env.VITE_WEATHER_API_KEY;
+const API_ROOT = 'https://api.openweathermap.org';
+
+const aqiLevels = {
+  1: { label: 'Juda yaxshi', advice: 'Havo sifati toza. Ochiq havoda bemalol vaqt o‘tkazishingiz mumkin.' },
+  2: { label: 'Yaxshi', advice: 'Havo sifati yaxshi. Kundalik faoliyatni odatdagidek davom ettiring.' },
+  3: { label: 'O‘rtacha', advice: 'Sezgir insonlar uzoq vaqt tashqarida bo‘lishni cheklashi mumkin.' },
+  4: { label: 'Yomon', advice: 'Tashqarida uzoq qolmang. Sezgir insonlar niqob taqishi tavsiya etiladi.' },
+  5: { label: 'Juda yomon', advice: 'Tashqaridagi faollikni kamaytiring va derazalarni yopiq tuting.' },
+};
+
+async function requestJson(url, signal) {
+  const response = await fetch(url, { signal });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.message || 'Ma’lumotlarni yuklab bo‘lmadi.');
+  return data;
+}
+
+function formatTime(timestamp, timezone = 0) {
+  return new Intl.DateTimeFormat('uz-UZ', {
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: 'UTC',
+  }).format(new Date((timestamp + timezone) * 1000));
+}
+
+function weatherIcon(description = '') {
+  const value = description.toLowerCase();
+  if (value.includes('clear')) return '☀️';
+  if (value.includes('cloud')) return '☁️';
+  if (value.includes('rain') || value.includes('drizzle')) return '🌧️';
+  if (value.includes('snow')) return '❄️';
+  if (value.includes('thunderstorm')) return '⛈️';
+  if (value.includes('mist') || value.includes('fog') || value.includes('haze')) return '🌫️';
+  return '🌤️';
+}
 
 const Service = () => {
-  const Api_key = import.meta.env.VITE_WEATHER_API_KEY;
-
-  // useParams orqali city olinadi — URL: /service/:city
-  const params = useParams();
-  const rawCity = params.city || "";
-  const city = rawCity ? decodeURIComponent(rawCity) : "";
-
-  const [aqi, setAqi] = useState(null);
-  const [extra, setExtra] = useState(null);
-  const [hourlyData, setHourlyData] = useState([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
-  const [showDetails, setShowDetails] = useState(false);
+  const { city: routeCity = '' } = useParams();
+  const city = decodeURIComponent(routeCity);
   const navigate = useNavigate();
+  const [weather, setWeather] = useState(null);
+  const [aqi, setAqi] = useState(null);
+  const [hourly, setHourly] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [refreshKey, setRefreshKey] = useState(0);
+
+  const loadWeather = useCallback(async (signal) => {
+    if (!city) {
+      setError('Shahar tanlanmagan. Bosh sahifadan shaharni qidiring.');
+      setLoading(false);
+      return;
+    }
+    if (!API_KEY) {
+      setError('Ob-havo xizmati sozlanmagan. API kalitini tekshiring.');
+      setLoading(false);
+      return;
+    }
+
+    setLoading(true);
+    setError('');
+    try {
+      const locations = await requestJson(
+        `${API_ROOT}/geo/1.0/direct?q=${encodeURIComponent(city)}&limit=1&appid=${API_KEY}`,
+        signal,
+      );
+      if (!locations.length) throw new Error('Bu nomdagi shahar topilmadi.');
+
+      const { lat, lon } = locations[0];
+      const [current, air, forecast] = await Promise.all([
+        requestJson(`${API_ROOT}/data/2.5/weather?lat=${lat}&lon=${lon}&units=metric&appid=${API_KEY}`, signal),
+        requestJson(`${API_ROOT}/data/2.5/air_pollution?lat=${lat}&lon=${lon}&appid=${API_KEY}`, signal),
+        requestJson(`${API_ROOT}/data/2.5/forecast?lat=${lat}&lon=${lon}&units=metric&appid=${API_KEY}`, signal),
+      ]);
+
+      setWeather(current);
+      setAqi(air.list?.[0]?.main?.aqi ?? null);
+      setHourly((forecast.list || []).slice(0, 8));
+    } catch (requestError) {
+      if (requestError.name !== 'AbortError') setError(requestError.message || 'Xatolik yuz berdi. Qayta urinib ko‘ring.');
+    } finally {
+      if (!signal.aborted) setLoading(false);
+    }
+  }, [city]);
 
   useEffect(() => {
-    if (!city) return;
-    setLoading(true);
-    setError(null);
-
-    const fetchData = async () => {
-      try {
-        const geoResponse = await fetch(
-          `https://api.openweathermap.org/geo/1.0/direct?q=${encodeURIComponent(
-            city
-          )}&limit=1&appid=${Api_key}`
-        );
-        if (!geoResponse.ok) throw new Error("Geocoding API ishlamadi!");
-        const geoData = await geoResponse.json();
-        if (!geoData.length) {
-          setError("Shahar topilmadi.");
-          setLoading(false);
-          return;
-        }
-        const { lat, lon } = geoData[0];
-
-        const weatherRes = await fetch(
-          `https://api.openweathermap.org/data/2.5/weather?lat=${lat}&lon=${lon}&units=metric&appid=${Api_key}`
-        );
-        const weatherData = await weatherRes.json();
-        setExtra(weatherData);
-
-        const airRes = await fetch(
-          `https://api.openweathermap.org/data/2.5/air_pollution?lat=${lat}&lon=${lon}&appid=${Api_key}`
-        );
-        const airData = await airRes.json();
-        setAqi(airData?.list?.[0]?.main?.aqi ?? null);
-
-        const forecastRes = await fetch(
-          `https://api.openweathermap.org/data/2.5/forecast?lat=${lat}&lon=${lon}&units=metric&appid=${Api_key}`
-        );
-        const forecastData = await forecastRes.json();
-
-        setHourlyData(forecastData.list.slice(0, 8));
-        setLoading(false);
-      } catch (err) {
-        console.error(err);
-        setError(err.message || "Xatolik yuz berdi");
-        setLoading(false);
-      }
-    };
-
-    fetchData();
-  }, [city, Api_key]);
-
-  const getAqiText = (aqi) => {
-    switch (aqi) {
-      case 1:
-        return "😃 Juda yaxshi";
-      case 2:
-        return "🙂 Yaxshi";
-      case 3:
-        return "😐 O‘rtacha";
-      case 4:
-        return "😷 Yomon";
-      case 5:
-        return "☠️ Juda yomon";
-      default:
-        return "Ma’lumot yo‘q";
-    }
-  };
+    const controller = new AbortController();
+    loadWeather(controller.signal);
+    return () => controller.abort();
+  }, [loadWeather, refreshKey]);
 
   const chartData = {
-    labels: hourlyData.map((d) => d.dt_txt.split(" ")[1].slice(0, 5)),
-    datasets: [
-      {
-        label: "Harorat (°C)",
-        data: hourlyData.map((d) => d.main.temp),
-        // chart styling — agar siz o'zgartirmoqchi bo'lsangiz shu yerda
-        borderColor: "blue",
-        backgroundColor: "lightblue",
-      },
-    ],
+    labels: hourly.map((entry) => formatTime(entry.dt, weather?.timezone || 0)),
+    datasets: [{
+      label: 'Harorat (°C)',
+      data: hourly.map((entry) => entry.main.temp),
+      borderColor: '#1677d2',
+      backgroundColor: 'rgba(22, 119, 210, .12)',
+      pointBackgroundColor: '#1677d2',
+      pointRadius: 3,
+      fill: true,
+      tension: .35,
+    }],
   };
 
+  const chartOptions = {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: { legend: { display: false }, tooltip: { mode: 'index', intersect: false } },
+    scales: {
+      y: { ticks: { callback: (value) => `${value}°` }, grid: { color: 'rgba(120, 140, 160, .15)' } },
+      x: { grid: { display: false } },
+    },
+  };
+
+  const aqiInfo = aqiLevels[aqi];
+  const advice = aqi >= 4
+    ? aqiInfo?.advice
+    : weather?.main?.temp >= 35
+      ? 'Havo issiq. Yetarli suv iching va quyosh tig‘ida uzoq qolmang.'
+      : weather?.main?.temp <= 0
+        ? 'Havo sovuq. Tashqariga chiqqanda issiq kiyining.'
+        : 'Ob-havo sayr qilish uchun qulay ko‘rinadi.';
+
+  if (loading && !weather) {
+    return <main className="service"><div className="container service-state" role="status">Ob-havo ma’lumotlari yuklanmoqda…</div></main>;
+  }
+
+  if (error && !weather) {
+    return (
+      <main className="service">
+        <div className="container service-state">
+          <p className="service-error" role="alert">{error}</p>
+          <button className="service-button" onClick={() => navigate('/')}>Bosh sahifaga qaytish</button>
+        </div>
+      </main>
+    );
+  }
+
   return (
-    <div className="service">
+    <main className="service">
       <div className="container">
-        <h1>{city}  Weather</h1>
-
-        {!city && <p>❌ Shahar tanlanmagan. Iltimos, Home sahifadan shahar kiriting.</p>}
-
-        {loading && <p>Yuklanmoqda...</p>}
-        {error && <p style={{ color: "red" }}>❌ {error}</p>}
-
-        {/* AQI */}
-        {aqi && (
-          <div className="aqi-box">
-            <h2 className="title">Havo sifati indeksi (AQI)</h2>
-            <p className="text">
-              Daraja: {aqi} - {getAqiText(aqi)}
-            </p>
+        <header className="service-header">
+          <div>
+            <p className="service-eyebrow">OB-HAVO TAHLILI</p>
+            <h1>{weather?.name || city}{weather?.sys?.country ? `, ${weather.sys.country}` : ''}</h1>
+            <p className="service-updated">Joriy ob-havo va yaqin 24 soatlik prognoz</p>
           </div>
-        )}
-
-        {/* Qo‘shimcha ob-havo info */}
-        {extra && (
-          <div className="extra-info">
-            <h2 className="title">{extra.name} - Qo‘shimcha ma’lumot</h2>
-            <p className="text">🌡️ Harorat: {extra.main.temp}°C</p>
-            <p className="text">📉 Bosim: {extra.main.pressure} hPa</p>
-            <p className="text">💧 Namlik: {extra.main.humidity}%</p>
+          <div className="service-actions">
+            <button className="service-button secondary" onClick={() => navigate(-1)}>Orqaga</button>
+            <button className="service-button" onClick={() => setRefreshKey((value) => value + 1)} disabled={loading}>
+              {loading ? 'Yangilanmoqda…' : 'Yangilash'}
+            </button>
           </div>
-        )}
+        </header>
 
-        {/* Grafik */}
-        {hourlyData.length > 0 && (
-          <div className="chart-box">
-            <h2 className="title">⏰ Soatlik harorat (24 soat)</h2>
-            <Line data={chartData} />
+        {error && <p className="service-error" role="alert">Yangilashda xatolik: {error}</p>}
+
+        <section className="service-hero" aria-label="Joriy ob-havo">
+          <div className="service-current">
+            <span className="service-weather-icon" aria-hidden="true">{weatherIcon(weather?.weather?.[0]?.description)}</span>
+            <div>
+              <p className="service-temperature">{Math.round(weather?.main?.temp ?? 0)}°</p>
+              <p className="service-description">{weather?.weather?.[0]?.description || 'Ob-havo ma’lumoti'}</p>
+            </div>
           </div>
-        )}
+          <p className="service-feels">His qilinishi <strong>{Math.round(weather?.main?.feels_like ?? 0)}°C</strong></p>
+        </section>
 
-        {/* Sog‘liq bo‘yicha maslahat */}
-        {aqi && (
-          <div className="advice-box">
-            <h2 className="title">🩺 Sog‘liq uchun maslahat</h2>
-            {aqi >= 4 ? (
-              <p className="text">😷 Niqob taqib yuring va ko‘proq uyda qoling!</p>
-            ) : extra?.main.temp >= 35 ? (
-              <p className="text">🥵 Issiq havo! Ko‘proq suv iching.</p>
-            ) : extra?.main.temp <= 0 ? (
-              <p className="text">🧣 Sovuq havo! Issiq kiyinib chiqing.</p>
-            ) : (
-              <p className="text">✅ Ob-havo yaxshi, bemalol sayr qilishingiz mumkin.</p>
-            )}
+        <section className="service-metrics" aria-label="Asosiy ko‘rsatkichlar">
+          <article className="metric-card"><span>Namlik</span><strong>{weather?.main?.humidity ?? '—'}%</strong></article>
+          <article className="metric-card"><span>Shamol tezligi</span><strong>{weather?.wind?.speed ?? '—'} m/s</strong></article>
+          <article className="metric-card"><span>Bosim</span><strong>{weather?.main?.pressure ?? '—'} hPa</strong></article>
+          <article className="metric-card"><span>Ko‘rish masofasi</span><strong>{weather?.visibility != null ? `${(weather.visibility / 1000).toFixed(1)} km` : '—'}</strong></article>
+        </section>
+
+        <section className="service-section forecast-section">
+          <div className="section-heading"><div><p className="service-eyebrow">SOATLAR BO‘YICHA</p><h2>Keyingi 24 soat</h2></div><span>3 soatlik qadamlar</span></div>
+          <div className="hourly-grid">
+            {hourly.map((entry) => (
+              <article className="hour-card" key={entry.dt}>
+                <time>{formatTime(entry.dt, weather?.timezone || 0)}</time>
+                <span className="hour-icon" aria-hidden="true">{weatherIcon(entry.weather?.[0]?.description)}</span>
+                <strong>{Math.round(entry.main.temp)}°</strong>
+                <span className="hour-desc">{entry.weather?.[0]?.description}</span>
+                <span className="hour-humidity">Namlik {entry.main.humidity}%</span>
+              </article>
+            ))}
           </div>
-        )}
+          {hourly.length > 0 && <div className="chart-box"><h3>Harorat o‘zgarishi</h3><div className="chart-area"><Line data={chartData} options={chartOptions} /></div></div>}
+        </section>
 
-        <div className="buttons-box">
-          <button onClick={() => navigate(-1)}>🔙 Orqaga</button>
-          <button
-            onClick={() => setShowDetails(!showDetails)}
-            style={{ marginLeft: 8 }}
-          >
-            {showDetails ? '📊 Yashirish' : '📊 Qo\'shimcha ma\'lumotlar'}
-          </button>
-          <button
-            onClick={() => navigate(`/service/${encodeURIComponent(city)}`)}
-            style={{ marginLeft: 8 }}
-          >
-            🔄 Yangilash
-          </button>
+        <div className="service-lower-grid">
+          <section className="service-section air-section">
+            <div className="section-heading"><div><p className="service-eyebrow">HAVO SIFATI</p><h2>Havo sifati indeksi</h2></div></div>
+            {aqiInfo ? <><div className={`aqi-reading level-${aqi}`}><strong>{aqi}</strong><span>{aqiInfo.label}</span><small>5 dan</small></div><p className="service-note">{aqiInfo.advice}</p></> : <p className="service-note">Havo sifati ma’lumoti hozircha mavjud emas.</p>}
+          </section>
+
+          <section className="service-section advice-section">
+            <p className="service-eyebrow">BUGUN UCHUN</p>
+            <h2>Foydali tavsiya</h2>
+            <p className="service-note">{advice}</p>
+            <div className="sun-times">
+              <div><span>Quyosh chiqishi</span><strong>{weather?.sys?.sunrise ? formatTime(weather.sys.sunrise, weather.timezone) : '—'}</strong></div>
+              <div><span>Quyosh botishi</span><strong>{weather?.sys?.sunset ? formatTime(weather.sys.sunset, weather.timezone) : '—'}</strong></div>
+            </div>
+          </section>
         </div>
 
-        {/* Qo'shimcha detallik ma'lumotlar */}
-        {showDetails && extra && (
-          <div className="detailed-service-info">
-            <h2 className="title">🌟 Batafsil ob-havo ma'lumotlari</h2>
-            
-            <div className="details-grid">
-              <div className="detail-card">
-                <h3>🌡️ Harorat tafsilotlari</h3>
-                <p><strong>Joriy:</strong> {extra.main.temp}°C</p>
-                <p><strong>His qilinadigan:</strong> {extra.main.feels_like}°C</p>
-                <p><strong>Minimum:</strong> {extra.main.temp_min}°C</p>
-                <p><strong>Maksimum:</strong> {extra.main.temp_max}°C</p>
-              </div>
-
-              <div className="detail-card">
-                <h3>💨 Shamol ma'lumotlari</h3>
-                <p><strong>Tezlik:</strong> {extra.wind?.speed || 'N/A'} m/s</p>
-                <p><strong>Yo'nalish:</strong> {extra.wind?.deg || 'N/A'}°</p>
-                <p><strong>Kuchilishi:</strong> {extra.wind?.gust || 'N/A'} m/s</p>
-              </div>
-
-              <div className="detail-card">
-                <h3>🌍 Atmosfera ma'lumotlari</h3>
-                <p><strong>Bosim:</strong> {extra.main.pressure} hPa</p>
-                <p><strong>Dengiz sathi:</strong> {extra.main.sea_level || 'N/A'} hPa</p>
-                <p><strong>Yerdan balandlik:</strong> {extra.main.grnd_level || 'N/A'} hPa</p>
-                <p><strong>Namlik:</strong> {extra.main.humidity}%</p>
-              </div>
-
-              <div className="detail-card">
-                <h3>☁️ Bulutlar va ko'rish</h3>
-                <p><strong>Bulutlilik:</strong> {extra.clouds?.all || 'N/A'}%</p>
-                <p><strong>Ko'rish masofasi:</strong> {extra.visibility ? (extra.visibility / 1000).toFixed(1) : 'N/A'} km</p>
-                <p><strong>Ob-havo:</strong> {extra.weather?.[0]?.description || 'N/A'}</p>
-                <p><strong>Tavsif:</strong> {extra.weather?.[0]?.main || 'N/A'}</p>
-              </div>
-
-              <div className="detail-card">
-                <h3>🌅 Quyosh vaqt</h3>
-                <p><strong>Quyosh chiqishi:</strong> {extra.sys?.sunrise ? new Date(extra.sys.sunrise * 1000).toLocaleTimeString('uz-UZ') : 'N/A'}</p>
-                <p><strong>Quyosh botishi:</strong> {extra.sys?.sunset ? new Date(extra.sys.sunset * 1000).toLocaleTimeString('uz-UZ') : 'N/A'}</p>
-                <p><strong>Mamlakat:</strong> {extra.sys?.country || 'N/A'}</p>
-              </div>
-
-              <div className="detail-card">
-                <h3>📍 Geografik ma'lumotlar</h3>
-                <p><strong>Shahar:</strong> {extra.name}</p>
-                <p><strong>Koordinatalar:</strong> {extra.coord?.lat || 'N/A'}, {extra.coord?.lon || 'N/A'}</p>
-                <p><strong>Timezone:</strong> {extra.timezone ? `UTC${extra.timezone >= 0 ? '+' : ''}${extra.timezone / 3600}` : 'N/A'}</p>
-                <p><strong>Ma'lumot vaqti:</strong> {new Date(extra.dt * 1000).toLocaleString('uz-UZ')}</p>
-              </div>
-            </div>
-
-            {/* Havo sifati tahlili */}
-            {aqi && (
-              <div className="aqi-analysis">
-                <h3>🔬 Havo sifati tahlili</h3>
-                <div className="aqi-details">
-                  <p><strong>AQI Darajasi:</strong> {aqi} - {getAqiText(aqi)}</p>
-                  <div className="aqi-recommendations">
-                    <h4>🏥 Tavsiyalar:</h4>
-                    {aqi === 1 && <p>✅ Havo sifati a'lo. Faol hayot tarzidan bahramand bo'ling!</p>}
-                    {aqi === 2 && <p>👍 Havo sifati yaxshi. Ochiq havoda vaqt o'tkazish foydali.</p>}
-                    {aqi === 3 && <p>⚠️ Havo sifati o'rtacha. Nafas yo'llari kasalliklari bo'lganlar ehtiyot bo'lishi kerak.</p>}
-                    {aqi === 4 && <p>😷 Havo sifati yomon. Tashqariga chiqishda niqob taqing.</p>}
-                    {aqi === 5 && <p>☠️ Havo sifati juda yomon. Uyda qoling, ventilyatsiyadan foydalaning.</p>}
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Ob-havo bashorati */}
-            {hourlyData.length > 0 && (
-              <div className="hourly-forecast">
-                <h3>⏰ Soatlik bashorat</h3>
-                <div className="hourly-grid">
-                  {hourlyData.map((hour, index) => (
-                    <div key={index} className="hour-card">
-                      <p className="hour-time">{new Date(hour.dt * 1000).toLocaleTimeString('uz-UZ', {hour: '2-digit', minute: '2-digit'})}</p>
-                      <p className="hour-temp">{Math.round(hour.main.temp)}°C</p>
-                      <p className="hour-desc">{hour.weather?.[0]?.description}</p>
-                      <p className="hour-humidity">💧 {hour.main.humidity}%</p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
+        <section className="service-section details-section">
+          <div className="section-heading"><div><p className="service-eyebrow">BATAFSIL</p><h2>Qo‘shimcha ko‘rsatkichlar</h2></div></div>
+          <div className="details-grid">
+            <article className="detail-card"><h3>Harorat</h3><p><span>Minimal</span><strong>{Math.round(weather?.main?.temp_min ?? 0)}°C</strong></p><p><span>Maksimal</span><strong>{Math.round(weather?.main?.temp_max ?? 0)}°C</strong></p></article>
+            <article className="detail-card"><h3>Shamol</h3><p><span>Yo‘nalish</span><strong>{weather?.wind?.deg != null ? `${weather.wind.deg}°` : '—'}</strong></p><p><span>Kuchayishi</span><strong>{weather?.wind?.gust != null ? `${weather.wind.gust} m/s` : '—'}</strong></p></article>
+            <article className="detail-card"><h3>Osmon</h3><p><span>Bulutlilik</span><strong>{weather?.clouds?.all ?? '—'}%</strong></p><p><span>Ko‘rinish</span><strong>{weather?.visibility != null ? `${(weather.visibility / 1000).toFixed(1)} km` : '—'}</strong></p></article>
+            <article className="detail-card"><h3>Joylashuv</h3><p><span>Koordinatalar</span><strong>{weather?.coord ? `${weather.coord.lat.toFixed(2)}, ${weather.coord.lon.toFixed(2)}` : '—'}</strong></p><p><span>Vaqt zonasi</span><strong>{weather?.timezone != null ? `UTC${weather.timezone >= 0 ? '+' : ''}${weather.timezone / 3600}` : '—'}</strong></p></article>
           </div>
-        )}
+        </section>
       </div>
-    </div>
+    </main>
   );
 };
 

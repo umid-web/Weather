@@ -5,7 +5,10 @@ import {
   signInWithEmailAndPassword, 
   signOut, 
   onAuthStateChanged,
-  updateProfile
+  updateProfile,
+  GoogleAuthProvider,
+  GithubAuthProvider,
+  signInWithPopup,
 } from '../firebase';
 
 const AuthContext = createContext(null);
@@ -15,6 +18,11 @@ export const AuthProvider = ({ children }) => {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    if (!auth) {
+      setLoading(false);
+      return undefined;
+    }
+
     // Set up auth state listener
     const unsubscribe = onAuthStateChanged(auth, (user) => {
       if (user) {
@@ -50,6 +58,40 @@ export const AuthProvider = ({ children }) => {
       return { success: false, error: error.message };
     }
   };
+
+  const signInWithProvider = async (provider) => {
+    if (!auth) {
+      return { success: false, error: 'Firebase sozlanmagan. .env faylidagi Firebase kalitlarini tekshiring.' };
+    }
+
+    try {
+      const credential = await signInWithPopup(auth, provider);
+      const signedInUser = credential.user;
+      setUser({
+        uid: signedInUser.uid,
+        email: signedInUser.email,
+        displayName: signedInUser.displayName,
+        photoURL: signedInUser.photoURL,
+      });
+      return { success: true };
+    } catch (error) {
+      console.error('Social sign-in failed:', error);
+      const messages = {
+        'auth/popup-closed-by-user': 'Kirish oynasi yopildi. Qayta urinib ko‘ring.',
+        'auth/popup-blocked': 'Brauzer kirish oynasini blokladi. Popup oynalariga ruxsat bering.',
+        'auth/account-exists-with-different-credential': 'Bu email boshqa kirish usuli bilan ro‘yxatdan o‘tgan.',
+        'auth/unauthorized-domain': 'Bu domen Firebase Authentication sozlamalarida ruxsat etilmagan.',
+        'auth/operation-not-allowed': 'Bu kirish usuli Firebase Console’da yoqilmagan.',
+      };
+      return {
+        success: false,
+        error: messages[error.code] || error.message || 'Ijtimoiy tarmoq orqali kirib bo‘lmadi.',
+      };
+    }
+  };
+
+  const signInWithGoogle = () => signInWithProvider(new GoogleAuthProvider());
+  const signInWithGithub = () => signInWithProvider(new GithubAuthProvider());
 
   const register = async (userData) => {
     try {
@@ -110,11 +152,15 @@ export const AuthProvider = ({ children }) => {
     login,
     register,
     logout,
+    signInWithGoogle,
+    signInWithGithub,
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };
 
+// The context hook is intentionally colocated with its provider.
+// eslint-disable-next-line react-refresh/only-export-components
 export const useAuth = () => {
   const context = useContext(AuthContext);
   if (!context) {

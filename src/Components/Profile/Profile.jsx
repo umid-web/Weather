@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { updateProfile } from 'firebase/auth';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
@@ -55,8 +56,12 @@ ChartJS.register(
 
 const Profile = () => {
   const { currentUser, isAuthenticated } = useAuth();
+  const location = useLocation();
+  const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState('profile');
+  const [activeTab, setActiveTab] = useState(() => (
+    new URLSearchParams(location.search).get('tab') === 'stats' ? 'stats' : 'profile'
+  ));
   const [editMode, setEditMode] = useState(false);
   const [stats, setStats] = useState({
     totalSearches: 0,
@@ -75,23 +80,53 @@ const Profile = () => {
   const [notifications, setNotifications] = useState(true);
   const [darkMode, setDarkMode] = useState(false);
 
+  const selectTab = (tab) => {
+    setActiveTab(tab);
+    navigate({
+      pathname: location.pathname,
+      search: tab === 'profile' ? '' : `?tab=${tab}`,
+      hash: '',
+    }, { replace: true });
+  };
+
+  useEffect(() => {
+    const requestedTab = new URLSearchParams(location.search).get('tab');
+    const validTabs = ['profile', 'stats', 'activity', 'settings'];
+    setActiveTab(validTabs.includes(requestedTab) ? requestedTab : 'profile');
+  }, [location.search]);
+
+  useEffect(() => {
+    if (!location.hash) return undefined;
+    if (activeTab !== 'stats') {
+      setActiveTab('stats');
+      return undefined;
+    }
+
+    const targetId = decodeURIComponent(location.hash.slice(1));
+    const frame = window.requestAnimationFrame(() => {
+      document.getElementById(targetId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [activeTab, location.hash]);
+
   // Dark mode effect - SSR compatible
   useEffect(() => {
     // Check if we're in browser environment
     if (typeof window !== 'undefined') {
-      const isDarkMode = localStorage.getItem('darkMode') === 'true' || 
-        window.matchMedia('(prefers-color-scheme: dark)').matches;
+      // Use the app's saved theme consistently; the OS preference must not
+      // silently override the user's light-mode choice on profile navigation.
+      const isDarkMode = localStorage.getItem('darkMode') === 'true';
       setDarkMode(isDarkMode);
       applyDarkMode(isDarkMode);
     }
   }, []);
 
   const applyDarkMode = (isDark) => {
-    const html = document.documentElement;
+    const body = document.body;
     if (isDark) {
-      html.classList.add('dark-mode');
+      body.classList.add('dark');
     } else {
-      html.classList.remove('dark-mode');
+      body.classList.remove('dark');
     }
   };
 
@@ -206,6 +241,8 @@ const Profile = () => {
     };
 
     fetchUserData();
+  // fetchUserStatistics only reads stable service functions and the state setter.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentUser]);
 
   const handleChange = (e) => {
@@ -498,25 +535,25 @@ const Profile = () => {
           <nav className="sidebar-nav">
             <button 
               className={`nav-item ${activeTab === 'profile' ? 'active' : ''}`}
-              onClick={() => setActiveTab('profile')}
+              onClick={() => selectTab('profile')}
             >
               <FaUserEdit /> Profil
             </button>
             <button 
               className={`nav-item ${activeTab === 'stats' ? 'active' : ''}`}
-              onClick={() => setActiveTab('stats')}
+              onClick={() => selectTab('stats')}
             >
               <FaChartLine /> Statistika
             </button>
             <button 
               className={`nav-item ${activeTab === 'activity' ? 'active' : ''}`}
-              onClick={() => setActiveTab('activity')}
+              onClick={() => selectTab('activity')}
             >
               <FaHistory /> Faollik
             </button>
             <button 
               className={`nav-item ${activeTab === 'settings' ? 'active' : ''}`}
-              onClick={() => setActiveTab('settings')}
+              onClick={() => selectTab('settings')}
             >
               <FaCog /> Sozlamalar
             </button>
@@ -642,7 +679,7 @@ const Profile = () => {
                 <div className="stats-overview">
                   <h2>Statistika</h2>
                   <div className="stats-grid">
-                    <div className="stat-card" onClick={() => setActiveTab('stats')}>
+                    <div className="stat-card" onClick={() => selectTab('stats')}>
                       <FaDatabase className="stat-icon" />
                       <div className="stat-content">
                         <h3>{stats.totalSearches || 0}</h3>
@@ -650,7 +687,7 @@ const Profile = () => {
                       </div>
                       <FaExternalLinkAlt className="stat-link" />
                     </div>
-                    <div className="stat-card" onClick={() => setActiveTab('stats')}>
+                    <div className="stat-card" onClick={() => selectTab('stats')}>
                       <FaChartPie className="stat-icon" />
                       <div className="stat-content">
                         <h3>{stats.popularLocations?.length || 0}</h3>
@@ -672,59 +709,47 @@ const Profile = () => {
                 <p>Ob-havo qidirish statistikangiz</p>
               </div>
               
-              {(stats.totalSearches > 0 || stats.monthlySearches?.some(s => s.count > 0)) ? (
-                <>
-                  <div className="stats-summary">
-                    <div className="summary-card primary">
-                      <h3>{stats.totalSearches || 0}</h3>
-                      <p>Jami qidiruvlar</p>
-                    </div>
-                    <div className="summary-card">
-                      <h3>{stats.monthlySearches && stats.monthlySearches.length > 0 
-                        ? stats.monthlySearches[stats.monthlySearches.length - 1]?.count || 0 
-                        : 0}</h3>
-                      <p>Bu oyda</p>
-                    </div>
-                    <div className="summary-card">
-                      <h3>{stats.popularLocations?.length || 0}</h3>
-                      <p>Joylar soni</p>
-                    </div>
-                  </div>
-
-                  <div className="charts-container">
-                    <div className="chart-card">
-                      <div className="chart-header">
-                        <h3>Oylik qidiruvlar statistikasi</h3>
-                        <span>Oxirgi 6 oy</span>
-                      </div>
-                      <div className="chart-wrapper">
-                        <Line data={lineChartData} options={chartOptions} />
-                      </div>
-                    </div>
-
-                    {stats.popularLocations && stats.popularLocations.length > 0 && (
-                      <div className="chart-card">
-                        <div className="chart-header">
-                          <h3>Eng ko'p qidirilgan joylar</h3>
-                          <span>Top {Math.min(stats.popularLocations.length, 5)}</span>
-                        </div>
-                        <div className="chart-wrapper">
-                          <Bar data={barChartData} options={chartOptions} />
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                </>
-              ) : (
-                <div className="no-stats">
-                  <FaChartBar className="no-stats-icon" />
-                  <h3>Statistika mavjud emas</h3>
-                  <p>Hozircha hech qanday qidiruv amalga oshirilmagan.</p>
-                  <button className="btn-primary" onClick={() => window.location.href = '/'}>
-                    Ob-havo qidirish
-                  </button>
+              <div className="stats-summary">
+                <div className="summary-card primary">
+                  <h3>{stats.totalSearches || 0}</h3>
+                  <p>Jami qidiruvlar</p>
                 </div>
-              )}
+                <div className="summary-card">
+                  <h3>{stats.monthlySearches?.at(-1)?.count || 0}</h3>
+                  <p>Bu oyda</p>
+                </div>
+                <div className="summary-card">
+                  <h3>{stats.popularLocations?.length || 0}</h3>
+                  <p>Joylar soni</p>
+                </div>
+              </div>
+
+              <div className="charts-container">
+                <section className="chart-card" id="monthly-stats">
+                  <div className="chart-header">
+                    <h3>Oylik qidiruvlar statistikasi</h3>
+                    <span>Oxirgi 6 oy</span>
+                  </div>
+                  <div className="chart-wrapper">
+                    <Line data={lineChartData} options={chartOptions} />
+                  </div>
+                  {!stats.totalSearches && <p className="chart-empty-note">Hozircha oylik qidiruv ma’lumoti yo‘q.</p>}
+                </section>
+
+                <section className="chart-card" id="top-cities">
+                  <div className="chart-header">
+                    <h3>Eng ko‘p qidirilgan shaharlar</h3>
+                    <span>Top {Math.min(stats.popularLocations?.length || 0, 5)}</span>
+                  </div>
+                  {stats.popularLocations?.length > 0 ? (
+                    <div className="chart-wrapper">
+                      <Bar data={barChartData} options={chartOptions} />
+                    </div>
+                  ) : (
+                    <p className="chart-empty-note">Hozircha qidirilgan shaharlar mavjud emas.</p>
+                  )}
+                </section>
+              </div>
             </div>
           )}
 
@@ -802,13 +827,13 @@ const Profile = () => {
                     <FaUserEdit /> Profil sozlamalari
                   </h3>
                   <div className="settings-group">
-                    <button className="setting-action" onClick={() => setActiveTab('profile')}>
+                    <button className="setting-action" onClick={() => selectTab('profile')}>
                       <span>Profil ma'lumotlarini tahrirlash</span>
                       <FaExternalLinkAlt />
                     </button>
                     <button className="setting-action" onClick={() => {
                       refreshStatistics();
-                      setActiveTab('stats');
+                      selectTab('stats');
                     }}>
                       <span>Statistikani yangilash</span>
                       <FaSync />

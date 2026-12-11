@@ -1,41 +1,39 @@
-// SCSS variables
-$primary-color: #ff9800; // Default orange color (same as --btnColor in light mode)
-
 :root {
-  --navBg: grey;
-  --titleColor: #000;
-  --bgColor: #fff;
-  --textColor: #333;
-  --btnColor: orange;
-  --borderColor: gray;
-  --shadowColor: rgba(0, 0, 0, 0.1);
-  --xlColor: #fff;
-  --xcColor:#000;
-  --primaryColor: #ff9800;
-  --primaryHover: #f57c00;
-  --cardBg: #fff;
-  --hoverColor: #f5f5f5;
-  --textSecondary: #666;
+  color-scheme: light;
+  --bgColor: #f4f7fb;
+  --cardBg: #ffffff;
+  --navBg: #ffffff;
+  --titleColor: #13243a;
+  --textColor: #34445b;
+  --textSecondary: #718096;
+  --primaryColor: #1677d2;
+  --primaryHover: #0c62b4;
+  --btnColor: #1677d2;
+  --borderColor: #e3eaf2;
+  --hoverColor: #f2f7fc;
+  --shadowColor: rgba(20, 47, 78, .1);
+  --primaryColor-rgb: 22, 119, 210;
   --navBg-rgb: 255, 255, 255;
-  --primaryColor-rgb: 255, 152, 0;
+  --xlColor: #ffffff;
+  --xcColor: #13243a;
 }
 
-/* Dark mode */
 body.dark {
-  --navBg: #201f1f;
-  --titleColor: #fff;
-  --bgColor: #121212;
-  --textColor: #e3d9d9;
-  --btnColor: #ff9800;
-  --borderColor: #444;
-  --shadowColor: rgba(255, 255, 255, 0.14);
-  --xlColor: #c6c4c4;
-  --xcColor:#000;
-  --primaryColor: #ff9800;
-  --primaryHover: #f57c00;
-  --cardBg: #1e1e1e;
-  --hoverColor: #2a2a2a;
-  --textSecondary: #999;
-  --navBg-rgb: 32, 31, 31;
-  --primaryColor-rgb: 255, 152, 0;
+  color-scheme: dark;
+  --bgColor: #0d1724;
+  --cardBg: #142235;
+  --navBg: #101d2d;
+  --titleColor: #f4f8fd;
+  --textColor: #d2deeb;
+  --textSecondary: #91a3b8;
+  --primaryColor: #60b3ff;
+  --primaryHover: #8ac7ff;
+  --btnColor: #60b3ff;
+  --borderColor: #26384d;
+  --hoverColor: #1b2c40;
+  --shadowColor: rgba(0, 0, 0, .24);
+  --primaryColor-rgb: 96, 179, 255;
+  --navBg-rgb: 16, 29, 45;
+  --xlColor: #0d1724;
+  --xcColor: #ffffff;
 }

@@ -6,15 +6,15 @@ import {
   signOut,
   onAuthStateChanged,
   updateProfile,
+  GoogleAuthProvider,
+  GithubAuthProvider,
+  signInWithPopup,
 } from "firebase/auth";
 import { getAnalytics } from "firebase/analytics";
 import {
   initializeFirestore,
   CACHE_SIZE_UNLIMITED,
 } from "firebase/firestore";
-
-// Debug uchun
-console.log("Firebase Project ID:", import.meta.env.VITE_FIREBASE_PROJECT_ID);
 
 const requiredEnv = [
   "VITE_FIREBASE_API_KEY",
@@ -77,4 +77,7 @@ export {
   signOut,
   onAuthStateChanged,
   updateProfile,
+  GoogleAuthProvider,
+  GithubAuthProvider,
+  signInWithPopup,
 };

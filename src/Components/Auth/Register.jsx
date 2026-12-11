@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import './Auth.scss';
 import { FaUser, FaEnvelope, FaLock, FaGoogle, FaGithub, FaEye, FaEyeSlash } from 'react-icons/fa';
@@ -18,6 +18,8 @@ const Register = () => {
   const [loading, setLoading] = useState(false);
   const { register, signInWithGoogle, signInWithGithub } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const destination = location.state?.from || '/';
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -67,7 +69,7 @@ const Register = () => {
       });
       
       if (result.success) {
-        navigate('/');
+        navigate(destination, { replace: true });
       } else {
         setError(result.error || 'Ro\'yxatdan o\'tishda xatolik yuz berdi');
       }
@@ -92,7 +94,7 @@ const Register = () => {
       }
       
       if (result?.success) {
-        navigate('/');
+        navigate(destination, { replace: true });
       } else {
         setError(result?.error || 'Ro\'yxatdan o\'tishda xatolik yuz berdi');
       }

@@ -9,10 +9,12 @@ import {
   FaUserCog,
   FaBars,
   FaTimes,
+  FaMoon,
+  FaSun,
 } from 'react-icons/fa';
 
 const Navbar = () => {
-  const [darkMode, setDarkMode] = useState(false);
+  const [darkMode, setDarkMode] = useState(() => localStorage.getItem('darkMode') === 'true');
   const getUserInitial = () => (user?.displayName ? user.displayName.charAt(0).toUpperCase() : '');
   const [menuOpen, setMenuOpen] = useState(false);
   const [profileDropdownOpen, setProfileDropdownOpen] = useState(false);
@@ -21,7 +23,11 @@ const Navbar = () => {
   const navigate = useNavigate();
   const dropdownRef = useRef(null);
 
-  const toggleMode = () => setDarkMode(!darkMode);
+  const toggleMode = () => setDarkMode((current) => {
+    const next = !current;
+    localStorage.setItem('darkMode', String(next));
+    return next;
+  });
   const toggleMenu = () => setMenuOpen(!menuOpen);
 
   const handleLogout = () => {
@@ -68,16 +74,17 @@ const Navbar = () => {
   return (
     <div className="navbar">
       {/* Mobile toggle */}
-      <div className="mobile-menu-toggle" onClick={toggleMenu}>
+      <button className="mobile-menu-toggle" onClick={toggleMenu} aria-label={menuOpen ? 'Menyuni yopish' : 'Menyuni ochish'} aria-expanded={menuOpen}>
         {menuOpen ? <FaTimes /> : <FaBars />}
-      </div>
+      </button>
 
       {/* Mobile menu */}
       <div className={`overlay ${menuOpen ? 'active' : ''}`} onClick={toggleMenu} />
       <div className={`mobile-menu ${menuOpen ? 'active' : ''}`}>
         <ul>
-          <li><NavLink to="/" onClick={toggleMenu}>Bosh sahifa</NavLink></li>
-          <li><NavLink to="/about" onClick={toggleMenu}>Biz haqimizda</NavLink></li>
+          <li><NavLink to="/" onClick={() => setMenuOpen(false)}>Bosh sahifa</NavLink></li>
+          <li><NavLink to="/about" onClick={() => setMenuOpen(false)}>Biz haqimizda</NavLink></li>
+          {!isAuthenticated && <li><NavLink to="/register" onClick={() => setMenuOpen(false)}>Ro'yxatdan o'tish</NavLink></li>}
         </ul>
       </div>
 
@@ -95,16 +102,16 @@ const Navbar = () => {
           </li>
         </ul>
         <div className="nav-actions">
-           <button className="dark-mode-toggle" onClick={toggleMode}>🌙</button>
+          <button className="dark-mode-toggle" onClick={toggleMode} aria-label="Tema rejimini almashtirish">{darkMode ? <FaSun /> : <FaMoon />}</button>
           {isAuthenticated ? (
             <div className="user-menu-container" ref={dropdownRef}>
-              <div onClick={toggleProfileDropdown} className="user-menu">
+              <button type="button" onClick={toggleProfileDropdown} className="user-menu" aria-expanded={profileDropdownOpen} aria-label="Profil menyusi">
                 <div className="avatar-circle">
                   {getUserInitial() ? getUserInitial() : <FaUserCircle />}
                 </div>
                 <span>{user?.displayName || 'Profil'}</span>
                 <FaChevronDown className="dropdown-arrow" />
-              </div>
+              </button>
               {profileDropdownOpen && (
                 <div className="profile-dropdown">
                   <button onClick={handleProfileClick}>

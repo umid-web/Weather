@@ -19,7 +19,7 @@ import {
 import { useAuth } from "../../contexts/AuthContext";
 
 const Footer = () => {
-  const { currentUser, isAuthenticated } = useAuth();
+  const { isAuthenticated } = useAuth();
   const navigate = useNavigate();
   const currentYear = new Date().getFullYear();
   
@@ -112,16 +112,16 @@ const Footer = () => {
                   </NavLink>
                 </li>
                 <li>
-                  <a href="#top-cities">
+                  <NavLink to="/profile?tab=stats#top-cities">
                     <FaChartLine className="link-icon" />
                     <span>Eng ko'p qidirilgan shaharlar</span>
-                  </a>
+                  </NavLink>
                 </li>
                 <li>
-                  <a href="#monthly-stats">
+                  <NavLink to="/profile?tab=stats#monthly-stats">
                     <FaChartLine className="link-icon" />
                     <span>Oylik hisobotlar</span>
-                  </a>
+                  </NavLink>
                 </li>
               </ul>
             </div>

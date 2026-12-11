@@ -1,64 +1,63 @@
-import React, { useState } from "react";
-import "../HomeComponenta/Home.scss";
-import { Link } from "react-router-dom";
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import './Home.scss';
+
+const API_KEY = import.meta.env.VITE_WEATHER_API_KEY;
+const API_ROOT = 'https://api.openweathermap.org';
+
+function weatherIcon(description = '') {
+  const value = description.toLowerCase();
+  if (value.includes('clear')) return '☀️';
+  if (value.includes('cloud')) return '☁️';
+  if (value.includes('rain') || value.includes('drizzle')) return '🌧️';
+  if (value.includes('snow')) return '❄️';
+  if (value.includes('thunderstorm')) return '⛈️';
+  if (value.includes('mist') || value.includes('fog') || value.includes('haze')) return '🌫️';
+  return '🌤️';
+}
+
+async function getJson(url) {
+  const response = await fetch(url);
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.message || 'Ob-havo ma’lumotlarini olish imkoni bo‘lmadi.');
+  return data;
+}
 
 const Home = () => {
-  const Api_key = import.meta.env.VITE_WEATHER_API_KEY;
-  const [city, setCity] = useState("");
+  const [city, setCity] = useState('');
   const [weather, setWeather] = useState(null);
   const [forecast, setForecast] = useState([]);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
+  const [error, setError] = useState('');
 
-
-  const getWeather = async () => {
-    if (!city.trim()) {
-      setError("❌ Shahar nomini kiriting!");
+  const getWeather = async (event) => {
+    event.preventDefault();
+    const query = city.trim();
+    if (!query) {
+      setError('Shahar nomini kiriting.');
       return;
     }
-    
+    if (!API_KEY) {
+      setError('Ob-havo xizmati sozlanmagan. API kalitini tekshiring.');
+      return;
+    }
+
     setLoading(true);
-    setError(null);
-    
+    setError('');
     try {
-      const geoResponse = await fetch(
-        `https://api.openweathermap.org/geo/1.0/direct?q=${encodeURIComponent(
-          city
-        )}&limit=1&appid=${Api_key}`
-      );
-      
-      if (!geoResponse.ok) throw new Error("Geocoding API ishlamadi!");
-      const geoData = await geoResponse.json();
-      
-      if (!geoData.length) {
-        setError("❌ Shahar topilmadi!");
-        setLoading(false);
-        return;
-      }
-      
-      const { lat, lon } = geoData[0];
-      
-      // Hozirgi ob-havo ma'lumotlari
-      const weatherResponse = await fetch(
-        `https://api.openweathermap.org/data/2.5/weather?lat=${lat}&lon=${lon}&units=metric&appid=${Api_key}`
-      );
-      const weatherData = await weatherResponse.json();
-      setWeather(weatherData);
+      const locations = await getJson(`${API_ROOT}/geo/1.0/direct?q=${encodeURIComponent(query)}&limit=1&appid=${API_KEY}`);
+      if (!locations.length) throw new Error('Bu nomdagi shahar topilmadi.');
+      const { lat, lon } = locations[0];
+      const [current, forecastData] = await Promise.all([
+        getJson(`${API_ROOT}/data/2.5/weather?lat=${lat}&lon=${lon}&units=metric&appid=${API_KEY}`),
+        getJson(`${API_ROOT}/data/2.5/forecast?lat=${lat}&lon=${lon}&units=metric&appid=${API_KEY}`),
+      ]);
 
-      // 4 kunlik prognoz
-      const forecastResponse = await fetch(
-        `https://api.openweathermap.org/data/2.5/forecast?lat=${lat}&lon=${lon}&units=metric&appid=${Api_key}`
-      );
-      const forecastData = await forecastResponse.json();
-
-      const daily = forecastData.list
-        .filter((item) => item.dt_txt.includes("12:00:00"))
-        .slice(0, 4);
-
-      setForecast(daily);
-    } catch (error) {
-      console.error("❌ Error:", error);
-      setError("❌ Xatolik yuz berdi: " + error.message);
+      setWeather(current);
+      setForecast((forecastData.list || []).filter((item) => item.dt_txt.includes('12:00:00')).slice(0, 4));
+      setCity(current.name || query);
+    } catch (requestError) {
+      setError(requestError.message || 'Xatolik yuz berdi. Qayta urinib ko‘ring.');
     } finally {
       setLoading(false);
     }
@@ -67,146 +66,79 @@ const Home = () => {
   const clearWeather = () => {
     setWeather(null);
     setForecast([]);
-    setCity("");
-    setError(null);
-  };
-
-  const handleKeyPress = (e) => {
-    if (e.key === "Enter") {
-      getWeather();
-    }
-  };
-
-  // Ob-havo ikonini olish
-  const getWeatherIcon = (description) => {
-    const desc = description.toLowerCase();
-    if (desc.includes("clear")) return "☀️";
-    if (desc.includes("cloud")) return "☁️";
-    if (desc.includes("rain")) return "🌧️";
-    if (desc.includes("snow")) return "❄️";
-    if (desc.includes("thunderstorm")) return "⛈️";
-    if (desc.includes("mist") || desc.includes("fog")) return "🌫️";
-    return "⛅";
+    setCity('');
+    setError('');
   };
 
   return (
-    <div style={{ paddingTop: "100px" }} className="home">
+    <section className="home">
       <div className="container">
-        <h1 className="title">Qaysi shaharning ob-havosini bilmoqchisiz?</h1>
-        
-        {/* Xato xabari */}
-        {error && (
-          <div className="error-message">
-            {error}
-          </div>
-        )}
+        <p className="eyebrow">WEATHERPRO · OB-HAVO XIZMATI</p>
+        <h1 className="title">Ob-havoni oldindan biling</h1>
+        <p className="home-subtitle">Shahar nomini kiriting va joriy ob-havo hamda yaqin kunlar prognozini ko‘ring.</p>
 
-        {/* Qidiruv formasi */}
-        <div className="search-form">
+        <form className="search-form" onSubmit={getWeather}>
+          <label className="sr-only" htmlFor="city-search">Shahar nomi</label>
           <input
-            type="text"
-            placeholder="Shahar nomini kiriting..."
+            id="city-search"
+            type="search"
+            placeholder="Masalan, Toshkent"
             value={city}
-            onChange={(e) => setCity(e.target.value)}
-            onKeyPress={handleKeyPress}
+            onChange={(event) => setCity(event.target.value)}
             disabled={loading}
+            autoComplete="off"
           />
-          <button 
-            onClick={getWeather} 
-            className="search-button"
-            disabled={loading}
-          >
-            {loading ? (
-              <>
-                <span className="loading-spinner"></span>
-                Qidirilmoqda...
-              </>
-            ) : (
-              "Qidirish"
-            )}
+          <button type="submit" className="search-button" disabled={loading}>
+            {loading && <span className="loading-spinner" aria-hidden="true" />}
+            {loading ? 'Qidirilmoqda…' : 'Ob-havoni ko‘rish'}
           </button>
-          <button 
-            onClick={clearWeather} 
-            className="clear-button"
-            disabled={loading || (!weather && !forecast.length)}
-          >
-            Tozalash
-          </button>
-        </div>
+          {weather && <button type="button" className="clear-button" onClick={clearWeather} disabled={loading}>Tozalash</button>}
+        </form>
 
-        {/* Hozirgi ob-havo */}
-        {weather && weather.main && (
-          <div className="weather-info">
-            <h2 className="city">{weather.name}, {weather.sys?.country}</h2>
-            <p className="temp">{Math.round(weather.main.temp)}°C</p>
-            <p className="description">
-              {getWeatherIcon(weather.weather?.[0]?.description)} 
-              {weather.weather?.[0]?.description}
-            </p>
-            
-            {/* Qo'shimcha ma'lumotlar */}
-            <div className="weather-details">
-              <div className="detail-item">
-                <span className="label">Namlik</span>
-                <span className="value">{weather.main.humidity}%</span>
+        {error && <p className="error-message" role="alert">{error}</p>}
+
+        {weather && (
+          <section className="weather-info" aria-live="polite">
+            <div className="weather-heading">
+              <div>
+                <p className="city">{weather.name}{weather.sys?.country ? `, ${weather.sys.country}` : ''}</p>
+                <p className="description">{weather.weather?.[0]?.description || 'Ob-havo ma’lumoti'}</p>
               </div>
-              <div className="detail-item">
-                <span className="label">Shamol</span>
-                <span className="value">{weather.wind?.speed} m/s</span>
-              </div>
-              <div className="detail-item">
-                <span className="label">Bosim</span>
-                <span className="value">{weather.main.pressure} hPa</span>
-              </div>
-              <div className="detail-item">
-                <span className="label">Ko'rish</span>
-                <span className="value">{weather.visibility / 1000} km</span>
-              </div>
+              <span className="current-icon" aria-hidden="true">{weatherIcon(weather.weather?.[0]?.description)}</span>
             </div>
-          </div>
+            <p className="temp">{Math.round(weather.main.temp)}°C</p>
+            <div className="weather-details">
+              <div className="detail-item"><span className="label">His qilinadi</span><span className="value">{Math.round(weather.main.feels_like)}°C</span></div>
+              <div className="detail-item"><span className="label">Namlik</span><span className="value">{weather.main.humidity}%</span></div>
+              <div className="detail-item"><span className="label">Shamol</span><span className="value">{weather.wind?.speed ?? '—'} m/s</span></div>
+              <div className="detail-item"><span className="label">Bosim</span><span className="value">{weather.main.pressure} hPa</span></div>
+            </div>
+          </section>
         )}
 
-        {/* 4 kunlik prognoz */}
         {forecast.length > 0 && (
-          <div className="forecast">
-            <h3>Keyingi 4 kunlik prognoz</h3>
+          <section className="forecast">
+            <h2>Keyingi kunlar</h2>
             <div className="forecast-grid">
-              {forecast.map((day, i) => (
-                <div key={i} className="forecast-card">
-                  <p>{new Date(day.dt_txt).toLocaleDateString('uz-UZ', { 
-                    weekday: 'long',
-                    day: 'numeric',
-                    month: 'short'
-                  })}</p>
-                  <div className="forecast-icon">
-                    {getWeatherIcon(day.weather[0].description)}
-                  </div>
-                  <p>{Math.round(day.main.temp)}°C</p>
-                  <p>{day.weather[0].description}</p>
-                </div>
+              {forecast.map((day) => (
+                <article key={day.dt} className="forecast-card">
+                  <p>{new Date(day.dt * 1000).toLocaleDateString('uz-UZ', { weekday: 'long', day: 'numeric', month: 'short' })}</p>
+                  <span className="forecast-icon" aria-hidden="true">{weatherIcon(day.weather?.[0]?.description)}</span>
+                  <strong>{Math.round(day.main.temp)}°C</strong>
+                  <p>{day.weather?.[0]?.description}</p>
+                </article>
               ))}
             </div>
-          </div>
+          </section>
         )}
 
-        {/* Yo'naltirish: Batafsil ma'lumot */}
-        <div className="service-link-box">
-          <Link
-            to={`/service/${encodeURIComponent(city.trim())}`}
-            className="service-link"
-            onClick={(e) => {
-              if (!city.trim()) {
-                e.preventDefault();
-                setError("❌ Shahar nomini kiriting!");
-              }
-            }}
-            aria-disabled={!city.trim()}
-          >
-            Batafsil ma'lumotni ko'rish →
-          </Link>
-        </div>
+        {weather && (
+          <div className="service-link-box">
+            <Link className="service-link" to={`/service/${encodeURIComponent(city)}`}>Batafsil ob-havo ma’lumotlari <span aria-hidden="true">→</span></Link>
+          </div>
+        )}
       </div>
-    </div>
+    </section>
   );
 };
 

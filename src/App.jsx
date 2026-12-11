@@ -24,12 +24,13 @@ const Profile = lazy(() => import('./Components/Profile/Profile.jsx'));
 // Private Route
 const PrivateRoute = ({ children }) => {
   const { isAuthenticated, loading } = useAuth();
+  const location = useLocation();
 
   if (loading) {
     return <div className="loading">Yuklanmoqda...</div>;
   }
 
-  return isAuthenticated ? children : <Navigate to="/login" replace />;
+  return isAuthenticated ? children : <Navigate to="/login" replace state={{ from: location }} />;
 };
 
 function AppContent() {

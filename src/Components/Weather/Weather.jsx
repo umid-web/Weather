@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { weatherService } from '../../services/api';
 import { statisticsService } from '../../services/statisticsService';
@@ -14,7 +13,6 @@ const Weather = () => {
   const [showDetails, setShowDetails] = useState(false);
   const [hourlyData, setHourlyData] = useState([]);
   const [aqi, setAqi] = useState(null);
-  const navigate = useNavigate();
   const { currentUser } = useAuth();
 
   
